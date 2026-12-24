@@ -5,7 +5,11 @@ from discord.ext import commands
 
 TOKEN = os.environ["TOKEN"]
 GUILD_ID = 1585365937274753125       # ← замени: ПКМ по названию сервера → «Копировать ID»
-STAFF_ROLE_ID = 1585373883282890824  # ← замени: Настройки сервера → Роли → ПКМ по роли → «Копировать ID»
+STAFF_ROLE_IDS = [
+    1585369704854200431,  # Полковник
+    1585369880851513434,  # Подполковник
+    1585373883282890824,  # Бот
+]
 
 intents = discord.Intents.default()
 intents.message_content = True
