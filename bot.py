@@ -30,6 +30,20 @@ async def info(ctx):
     embed.set_footer(text="Вопросы — обращайтесь к сотрудникам")
     await ctx.send(embed=embed)
 
+# --- Справка по командам ---
+@bot.command(name="помощь", aliases=["help", "хелп"])
+async def help_cmd(ctx):
+    embed = discord.Embed(
+        title="📖 Команды бота УФСБ",
+        description="Что я умею:",
+        color=0x1e3a5f
+    )
+    embed.add_field(name="!инфо", value="Ссылки на сайт, игру и форум сообщества", inline=False)
+    embed.add_field(name="!вызов <причина>", value="Срочный вызов сотрудников (не чаще 1 раза в 5 минут)", inline=False)
+    embed.add_field(name="!помощь", value="Показать этот список", inline=False)
+    embed.set_footer(text="По вопросам обращайтесь к сотрудникам УФСБ")
+    await ctx.send(embed=embed)
+
 # --- Срочный вызов: бот пишет в ЛС сотрудникам ---
 @bot.command(name="вызов")
 @commands.cooldown(1, 300, commands.BucketType.user)
