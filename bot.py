@@ -84,8 +84,8 @@ async def on_message(message):
         return
     await bot.process_commands(message)
 
-APPLICATIONS_CHANNEL_ID = 111222333  # ← ID канала #заявки
-ACCEPTED_ROLE_ID = 444555666         # ← ID роли принятого участника
+APPLICATIONS_CHANNEL_ID = 1585376728900182148  # ← ID канала #заявки
+ACCEPTED_ROLE_ID = 1585371832645718137         # ← ID роли принятого участника
 
 # --- Заявки на вступление ---
 
