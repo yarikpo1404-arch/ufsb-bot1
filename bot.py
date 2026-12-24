@@ -31,7 +31,7 @@ async def info(ctx):
     await ctx.send(embed=embed)
 
 # --- Справка по командам ---
-@bot.command(name="помощь", aliases=["help", "хелп"])
+@bot.command(name="помощь", aliases=["команды", "хелп"])
 async def help_cmd(ctx):
     embed = discord.Embed(
         title="📖 Команды бота УФСБ",
