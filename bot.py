@@ -402,18 +402,28 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                                 max_length=800, required=False)
 
     async def on_submit(self, interaction):
+        try:
+            await self._process(interaction)
+        except Exception as err:
+            import traceback
+            traceback.print_exc()
+            msg = f"❌ Ошибка: `{type(err).__name__}: {err}`"
+            try:
+                await interaction.response.send_message(msg, ephemeral=True)
+            except discord.InteractionResponded:
+                await interaction.followup.send(msg, ephemeral=True)
+
+    async def _process(self, interaction):
         emb = discord.Embed(
             title=f"📢 {self.name}",
-            description=(str(self.desc).strip() or "Подробности уточняются"),
+            description=str(self.desc).strip() or "Подробности уточняются",
             color=ACCENT)
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
         note = "✅ Анонс опубликован"
         try:
-            start = datetime.strptime(self.date.strip(), "%d.%m.%Y %H:%M")
+            start = datetime.strptime(str(self.date).strip(), "%d.%m.%Y %H:%M")
             end = start + timedelta(hours=2)
-            if end <= datetime.now():
-                end = datetime.now() + timedelta(hours=2)
             await interaction.guild.create_scheduled_event(
                 name=str(self.name),
                 description=(str(self.desc).strip() or str(self.date))[:1000],
@@ -423,7 +433,7 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                 location=str(EVENTS_CHANNEL_ID))
             note += " + создано событие сервера"
         except ValueError:
-            note = "⚠️ Дата не распознана — опубликован только анонс"
+            note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
         except discord.Forbidden:
             note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
         except discord.HTTPException as err:
@@ -440,7 +450,6 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                     color=ACCENT)
                 emb2.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
                 await ch.send(embed=emb2)
-                note += " (без пинга: нет права «Упоминать @everyone»)"
             await interaction.response.send_message(
                 embed=discord.Embed(description=note, color=ACCENT), ephemeral=True)
         else:
