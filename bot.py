@@ -427,7 +427,7 @@ class EventModal(discord.ui.Modal, title="Создание события"):
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
         note = "✅ Анонс опубликован"
-         try:
+        try:
             start = datetime.strptime(str(self.date).strip(), "%d.%m.%Y %H:%M")
             end = start + timedelta(hours=2)
             import inspect
@@ -451,6 +451,18 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                     entity_type=discord.EntityType.external,
                     location=str(EVENTS_CHANNEL_ID))
             note += " + создано событие сервера"
+        except ValueError:
+            note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
+        except discord.Forbidden:
+            note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
+        except discord.HTTPException as err:
+            note = f"⚠️ Анонс опубликован, событие не создано ({err})"
+        except ValueError:
+            note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
+        except discord.Forbidden:
+            note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
+        except discord.HTTPException as err:
+            note = f"⚠️ Анонс опубликован, событие не создано ({err})"
         except ValueError:
             note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
         except discord.Forbidden:
