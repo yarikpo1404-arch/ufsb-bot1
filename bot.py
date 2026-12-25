@@ -399,28 +399,30 @@ class EventModal(discord.ui.Modal, title="Создание события"):
     async def on_submit(self, interaction):
         emb = discord.Embed(
             title=f"📢 {self.name}",
-            description=str(self.desc) or "Подробности уточняются",
+            description=(str(self.desc).strip() or "Подробности уточняются"),
             color=ACCENT)
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
-        note = "Анонс опубликован"
+        note = "✅ Анонс опубликован"
         try:
             start = datetime.strptime(self.date.strip(), "%d.%m.%Y %H:%M")
+            end = start + timedelta(hours=2)
+            if end <= datetime.now():
+                end = datetime.now() + timedelta(hours=2)
             await interaction.guild.create_scheduled_event(
                 name=str(self.name),
-                description=(str(self.desc) or str(self.date))[:1000],
+                description=(str(self.desc).strip() or str(self.date))[:1000],
                 scheduled_start_time=start,
-                scheduled_end_time=start + timedelta(hours=2),
+                scheduled_end_time=end,
                 entity_type=discord.EntityType.external,
                 location=str(EVENTS_CHANNEL_ID))
             note += " + создано событие сервера"
         except ValueError:
-            note = "Дата не распознана — опубликован только анонс"
+            note = "⚠️ Дата не распознана — опубликован только анонс"
         except discord.Forbidden:
-            note = ("Анонс опубликован, но событие сервера не создано: "
-                    "нет права «Управлять событиями»")
+            note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
         except discord.HTTPException as err:
-            note = f"Анонс опубликован, событие не создано ({err})"
+            note = f"⚠️ Анонс опубликован, событие не создано ({err})"
         ch = bot.get_channel(EVENTS_CHANNEL_ID)
         if ch:
             try:
@@ -428,22 +430,20 @@ class EventModal(discord.ui.Modal, title="Создание события"):
             except discord.Forbidden:
                 emb2 = discord.Embed(
                     title=f"📢 {self.name}",
-                    description=(str(self.desc) or "Подробности уточняются")
-                                + f"\n\n**🗓 Дата:** {self.date}",
+                    description=(str(self.desc).strip() or "Подробности уточняются")
+                                + "\n\n**🗓 Дата:** " + str(self.date),
                     color=ACCENT)
                 emb2.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
                 await ch.send(embed=emb2)
-                note += " (без пинга: нет права упоминать @everyone)"
+                note += " (без пинга: нет права «Упоминать @everyone»)"
             await interaction.response.send_message(
-                embed=discord.Embed(description=f"✅ {note}", color=ACCENT),
-                ephemeral=True)
+                embed=discord.Embed(description=note, color=ACCENT), ephemeral=True)
         else:
             await interaction.response.send_message(
                 "❌ Канал событий не найден — проверьте EVENTS_CHANNEL_ID",
                 ephemeral=True)
 
 
-# ---------- Управление ролями ----------
 class RoleManageView(discord.ui.View):
     def __init__(self, mode):
         super().__init__(timeout=180)
