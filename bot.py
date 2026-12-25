@@ -414,6 +414,12 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                 await interaction.followup.send(msg, ephemeral=True)
 
     async def _process(self, interaction):
+        guild = interaction.guild or bot.get_guild(GUILD_ID)
+        if not guild:
+            await interaction.response.send_message(
+                "❌ Бот не видит сервер — проверьте GUILD_ID",
+                ephemeral=True)
+            return
         emb = discord.Embed(
             title=f"📢 {self.name}",
             description=str(self.desc).strip() or "Подробности уточняются",
@@ -424,7 +430,7 @@ class EventModal(discord.ui.Modal, title="Создание события"):
         try:
             start = datetime.strptime(str(self.date).strip(), "%d.%m.%Y %H:%M")
             end = start + timedelta(hours=2)
-            await interaction.guild.create_scheduled_event(
+            await guild.create_scheduled_event(
                 name=str(self.name),
                 description=(str(self.desc).strip() or str(self.date))[:1000],
                 scheduled_start_time=start,
