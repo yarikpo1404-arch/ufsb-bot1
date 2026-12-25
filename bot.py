@@ -427,7 +427,9 @@ class EventModal(discord.ui.Modal, title="Создание события"):
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
         note = "✅ Анонс опубликован"
-        try:
+         try:
+            start = datetime.strptime(str(self.date).strip(), "%d.%m.%Y %H:%M")
+            end = start + timedelta(hours=2)
             import inspect
             params = inspect.signature(guild.create_scheduled_event).parameters
             desc_txt = (str(self.desc).strip() or str(self.date))[:1000]
