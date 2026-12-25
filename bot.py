@@ -2,7 +2,7 @@ import os
 import json
 import discord
 import asyncio
-from datetime import datetime
+from datetime import datetime, timedelta
 from discord.ext import commands
 
 TOKEN = os.environ["TOKEN"]
@@ -399,30 +399,44 @@ class EventModal(discord.ui.Modal, title="Создание события"):
     async def on_submit(self, interaction):
         emb = discord.Embed(
             title=f"📢 {self.name}",
-            description=self.desc or "Подробности уточняются",
+            description=str(self.desc) or "Подробности уточняются",
             color=ACCENT)
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
-        extra = ""
+        note = "Анонс опубликован"
         try:
             start = datetime.strptime(self.date.strip(), "%d.%m.%Y %H:%M")
             await interaction.guild.create_scheduled_event(
                 name=str(self.name),
-                description=str(self.desc) or str(self.date),
+                description=(str(self.desc) or str(self.date))[:1000],
                 scheduled_start_time=start,
+                scheduled_end_time=start + timedelta(hours=2),
                 entity_type=discord.EntityType.external,
                 location=str(EVENTS_CHANNEL_ID))
-            extra = "и создано событие сервера"
-        except (ValueError, discord.HTTPException):
-            pass
+            note += " + создано событие сервера"
+        except ValueError:
+            note = "Дата не распознана — опубликован только анонс"
+        except discord.Forbidden:
+            note = ("Анонс опубликован, но событие сервера не создано: "
+                    "нет права «Управлять событиями»")
+        except discord.HTTPException as err:
+            note = f"Анонс опубликован, событие не создано ({err})"
         ch = bot.get_channel(EVENTS_CHANNEL_ID)
         if ch:
-            await ch.send(content="@everyone", embed=emb)
-            text = "✅ Анонс опубликован"
-            if extra:
-                text += f", {extra}"
+            try:
+                await ch.send(content="@everyone", embed=emb)
+            except discord.Forbidden:
+                emb2 = discord.Embed(
+                    title=f"📢 {self.name}",
+                    description=(str(self.desc) or "Подробности уточняются")
+                                + f"\n\n**🗓 Дата:** {self.date}",
+                    color=ACCENT)
+                emb2.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
+                await ch.send(embed=emb2)
+                note += " (без пинга: нет права упоминать @everyone)"
             await interaction.response.send_message(
-                embed=discord.Embed(description=text, color=ACCENT), ephemeral=True)
+                embed=discord.Embed(description=f"✅ {note}", color=ACCENT),
+                ephemeral=True)
         else:
             await interaction.response.send_message(
                 "❌ Канал событий не найден — проверьте EVENTS_CHANNEL_ID",
