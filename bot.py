@@ -428,15 +428,26 @@ class EventModal(discord.ui.Modal, title="Создание события"):
         emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
         note = "✅ Анонс опубликован"
         try:
-            start = datetime.strptime(str(self.date).strip(), "%d.%m.%Y %H:%M")
-            end = start + timedelta(hours=2)
-            await guild.create_scheduled_event(
-                name=str(self.name),
-                description=(str(self.desc).strip() or str(self.date))[:1000],
-                scheduled_start_time=start,
-                scheduled_end_time=end,
-                entity_type=discord.EntityType.external,
-                location=str(EVENTS_CHANNEL_ID))
+            import inspect
+            params = inspect.signature(guild.create_scheduled_event).parameters
+            desc_txt = (str(self.desc).strip() or str(self.date))[:1000]
+            if "scheduled_start_time" in params:
+                await guild.create_scheduled_event(
+                    name=str(self.name),
+                    description=desc_txt,
+                    scheduled_start_time=start,
+                    scheduled_end_time=end,
+                    entity_type=discord.EntityType.external,
+                    location=str(EVENTS_CHANNEL_ID))
+            else:
+                await guild.create_scheduled_event(
+                    channel=None,
+                    name=str(self.name),
+                    description=desc_txt,
+                    start_time=start,
+                    end_time=end,
+                    entity_type=discord.EntityType.external,
+                    location=str(EVENTS_CHANNEL_ID))
             note += " + создано событие сервера"
         except ValueError:
             note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
