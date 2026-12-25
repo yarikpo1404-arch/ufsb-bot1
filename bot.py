@@ -79,7 +79,8 @@ async def on_ready():
         print("Слэш-команды синхронизированы")
     except Exception as e:
         print("Ошибка синхронизации:", e)
-        @bot.command(name="версия")
+
+@bot.command(name="версия")
 async def version_cmd(ctx):
     await ctx.send(f"Версия кода: {VERSION} ✅")
 
