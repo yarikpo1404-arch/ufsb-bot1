@@ -1,10 +1,13 @@
+# ═══════════════════════════════════════════════════════
+#   UFSB-Bot · УФСБ Sandow Russia · версия 3.2
+# ═══════════════════════════════════════════════════════
 VERSION = "3.2"
+
 import os
 import json
-import time
-import discord
 import asyncio
 from datetime import datetime, timedelta
+import discord
 from discord.ext import commands
 
 TOKEN = os.environ["TOKEN"]
@@ -25,13 +28,13 @@ LEADER_ROLE_IDS = [
     1586112528587554837,  # Лидер Организации
 ]
 
-EVENTS_CHANNEL_ID = 1585748783268888717  # ← канал событий в «Сообществе»
+EVENTS_CHANNEL_ID = 1585748783268888717   # ← канал событий в «Сообществе»
 
-# ← ЗАМЕНИ на свои ID каналов (режим разработчика: зажми канал → «Копировать ID»)
-CALL_CHANNEL_ID = 1585750128768196650       # ← канал для постов о вызовах (например #🚨-вызовы)
-LOG_MSG_CHANNEL_ID = 1586179754187427890     # ← ЛОГ 1: кто, где и в какой группе пишет
+# ── ЗАПОЛНИ РЕАЛЬНЫМИ ID КАНАЛОВ ──
+CALL_CHANNEL_ID = 1585750128768196650        # ← канал для постов о вызовах
+LOG_MSG_CHANNEL_ID = 1586179754187427890     # ← ЛОГ 1: все сообщения сообщества
 LOG_ACT_CHANNEL_ID = 1586179822437015562     # ← ЛОГ 2: вход/выход, удаления, правки, роли
-WELCOME_CHANNEL_ID = 1586187921629646971   # ← канал приветствия (например, #welcome)
+WELCOME_CHANNEL_ID = 1586187921629646971     # ← канал приветствия новичков
 
 # Служебные роли состава (Курсант, Стажёры и вся линейка)
 ROSTER_ROLE_IDS = [
@@ -56,7 +59,10 @@ ACCENT = 0x1e3a5f   # фирменный тёмно-синий УФСБ
 GOLD   = 0xd4883c   # выговор
 RED    = 0x8b1a1a   # блокировка
 
+FOOTER = "УФСБ Sandow Russia"
 LDF = "leader_data.json"
+ARCF = os.path.join("data", "events_archive.json")
+
 
 def _ld_load():
     try:
@@ -65,43 +71,45 @@ def _ld_load():
     except FileNotFoundError:
         return {"vypovory": {}, "blocked": []}
 
+
 leader_data = _ld_load()
+
 
 def _ld_save():
     with open(LDF, "w", encoding="utf-8") as f:
         json.dump(leader_data, f, ensure_ascii=False, indent=2)
 
 
-# ═══════════════ АРХИВ СОБЫТИЙ ═══════════════
-EVENTS_ARCHIVE_FILE = "data/events_archive.json"
-
-
-def archive_event(name, desc, date, author):
+def _arc_load():
     try:
-        os.makedirs("data", exist_ok=True)
-        data = []
-        if os.path.exists(EVENTS_ARCHIVE_FILE):
-            with open(EVENTS_ARCHIVE_FILE, "r", encoding="utf-8") as f:
-                data = json.load(f)
-        data.append({
-            "name": str(name)[:100],
-            "desc": str(desc)[:200],
-            "date": str(date)[:50],
-            "author": str(author),
-            "created": datetime.now().strftime("%d.%m.%Y %H:%M"),
-        })
-        with open(EVENTS_ARCHIVE_FILE, "w", encoding="utf-8") as f:
-            json.dump(data[-200:], f, ensure_ascii=False, indent=2)
-    except Exception as err:
-        print(f"[архив] {err}")
-
-
-def load_archive():
-    try:
-        with open(EVENTS_ARCHIVE_FILE, "r", encoding="utf-8") as f:
+        with open(ARCF, encoding="utf-8") as f:
             return json.load(f)
-    except Exception:
+    except (FileNotFoundError, json.JSONDecodeError):
         return []
+
+
+def _arc_save(events):
+    os.makedirs("data", exist_ok=True)
+    with open(ARCF, "w", encoding="utf-8") as f:
+        json.dump(events[-200:], f, ensure_ascii=False, indent=2)
+
+
+def _cut(text, limit=1000):
+    text = (text or "").strip()
+    return text[:limit] if text else "—"
+
+
+async def send_log(channel_id, embed):
+    """Запись в лог-канал. Тихо пропускает, если канал не задан."""
+    if not channel_id:
+        return
+    ch = bot.get_channel(channel_id)
+    if not ch:
+        return
+    try:
+        await ch.send(embed=embed)
+    except (discord.Forbidden, discord.HTTPException):
+        pass
 
 
 intents = discord.Intents.default()
@@ -109,8 +117,6 @@ intents.message_content = True
 intents.members = True
 
 bot = commands.Bot(command_prefix="!", intents=intents)
-
-_last_call = {}   # анти-спам вызова: 1 раз в 5 минут на человека
 
 
 @bot.event
@@ -122,19 +128,19 @@ async def on_ready():
     except Exception as e:
         print("Ошибка синхронизации:", e)
 
+
+# ═══════════════ ПРОСТЫЕ КОМАНДЫ ═══════════════
 @bot.command(name="версия")
 async def version_cmd(ctx):
     await ctx.send(f"Версия кода: {VERSION} ✅")
 
 
-# ═══════════════ ИНФОРМАЦИЯ О СООБЩЕСТВЕ ═══════════════
 @bot.command(name="инфо")
 async def info(ctx):
     embed = discord.Embed(
         title="УФСБ — Официальное сообщество",
         description="Всё самое важное в одном месте:",
-        color=ACCENT
-    )
+        color=ACCENT)
     embed.add_field(name="🌐 Сайт", value="[сайт сообщества](https://пример-сайта.ru)", inline=False)
     embed.add_field(name="🎮 Игра", value="[ссылка на игру](https://пример-игры.ru)", inline=False)
     embed.add_field(name="📋 Форум", value="[форум сообщества](https://пример-форума.ru)", inline=False)
@@ -142,60 +148,79 @@ async def info(ctx):
     await ctx.send(embed=embed)
 
 
-# ═══════════════ СПРАВКА ПО КОМАНДАМ ═══════════════
 @bot.command(name="помощь", aliases=["команды", "хелп"])
 async def help_cmd(ctx):
     embed = discord.Embed(
         title="📖 Команды бота УФСБ",
         description="Что я умею:",
-        color=ACCENT
-    )
+        color=ACCENT)
     embed.add_field(name="!инфо", value="Ссылки на сайт, игру и форум сообщества", inline=False)
     embed.add_field(name="!вызов <причина>", value="Срочный вызов сотрудников (не чаще 1 раза в 5 минут)", inline=False)
     embed.add_field(name="!заявка", value="Подать заявку на вступление в УФСБ", inline=False)
-    embed.add_field(name="/lmenu · !меню", value="Панель руководства (только в личке бота)", inline=False)
+    embed.add_field(name="/lmenu · !меню", value="Панель руководства (списки работают на сервере)", inline=False)
     embed.add_field(name="!помощь", value="Показать этот список", inline=False)
     embed.set_footer(text="По вопросам обращайтесь к сотрудникам УФСБ")
     await ctx.send(embed=embed)
 
 
 # ═══════════════ СРОЧНЫЙ ВЫЗОВ ═══════════════
-@bot.command(name="вызов")
-@commands.cooldown(1, 300, commands.BucketType.user)
-async def call_staff(ctx, *, reason: str = "Причина не указана"):
-    guild = bot.get_guild(GUILD_ID)
-    if not guild:
-        return await ctx.send("Сервер не найден, сообщите администрации.")
+_call_cooldowns = {}
+
+
+def _call_targets(guild):
     staff = []
     for rid in STAFF_ROLE_IDS:
         role = guild.get_role(rid)
         if role:
             staff.extend(m for m in role.members if m not in staff)
-    if not staff:
-        return await ctx.send("Роли сотрудников не найдены, сообщите администрации.")
-
     online = [m for m in staff if m.status != discord.Status.offline]
-    targets = online or staff
+    return online or staff
 
-    await ctx.send(f"✅ Вызов отправлен {len(targets)} сотрудникам. Ожидайте ответа.")
 
+async def _do_call(author, reason, source_channel=None):
+    guild = bot.get_guild(GUILD_ID)
+    if not guild:
+        return "❌ Сервер не найден, сообщите администрации."
+    targets = _call_targets(guild)
+    if not targets:
+        return "❌ Роли сотрудников не найдены, сообщите администрации."
+    where = source_channel.mention if source_channel else "личные сообщения"
+    emb = discord.Embed(
+        title="🚨 Срочный вызов",
+        description=(
+            f"**От:** {author.mention}\n"
+            f"**Канал:** {where}\n"
+            f"**Причина:** {_cut(reason, 500)}"),
+        color=0xff4d4c)
+    emb.set_footer(text=FOOTER)
+    sent = 0
     for staff_member in targets:
         try:
-            embed = discord.Embed(
-                title="🚨 Срочный вызов",
-                description=(
-                    f"**От:** {ctx.author.mention}\n"
-                    f"**Канал:** {ctx.channel.mention}\n"
-                    f"**Причина:** {reason}"
-                ),
-                color=0xff4d4d
-            )
-            await staff_member.send(embed=embed)
-        except discord.Forbidden:
+            await staff_member.send(embed=emb)
+            sent += 1
+        except (discord.Forbidden, discord.HTTPException):
             pass  # у сотрудника закрыты ЛС — пропускаем
+    posted = False
+    ch = bot.get_channel(CALL_CHANNEL_ID)
+    if ch:
+        try:
+            await ch.send(content="@everyone", embed=emb)
+            posted = True
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+    result = f"✅ Вызов отправлен в ЛС: {sent} сотрудникам"
+    result += " · пост в канале ✅" if posted else " · канал вызовов не задан"
+    return result
 
 
-# ═══════════════ НАДЗОР: ЗАПРЕЩЁННЫЕ СЛОВА + ЛОГ 1 ═══════════════
+@bot.command(name="вызов")
+@commands.cooldown(1, 300, commands.BucketType.user)
+async def call_staff(ctx, *, reason: str = "Причина не указана"):
+    msg = await _do_call(ctx.author, reason, ctx.channel)
+    await ctx.send(msg)
+
+
+# ═══════════════ НАДЗОР + ЛОГ СООБЩЕНИЙ ═══════════════
 BANNED_WORDS = {"спам-слово1", "спам-слово2"}  # ← дополни своими
 
 
@@ -203,33 +228,132 @@ BANNED_WORDS = {"спам-слово1", "спам-слово2"}  # ← допо�
 async def on_message(message):
     if message.author.bot:
         return
+    # ЛОГ 1: кто, где и в какой группе (категории) пишет
+    category = message.channel.category.name if getattr(message.channel, "category", None) else "—"
+    emb = discord.Embed(
+        title="💬 Сообщение",
+        color=ACCENT,
+        timestamp=discord.utils.utcnow())
+    emb.add_field(name="Автор", value=f"{message.author.mention} (`{message.author}`)", inline=True)
+    emb.add_field(name="Группа", value=category, inline=True)
+    emb.add_field(name="Канал", value=message.channel.mention, inline=True)
+    emb.add_field(name="Текст", value=_cut(message.content), inline=False)
+    if message.attachments:
+        emb.add_field(
+            name="Вложения",
+            value="\n".join(a.url for a in message.attachments[:5]),
+            inline=False)
+    emb.set_footer(text=f"ID: {message.author.id}")
+    await send_log(LOG_MSG_CHANNEL_ID, emb)
+
     content = message.content.lower()
     if any(w in content for w in BANNED_WORDS):
-        await message.delete()
+        try:
+            await message.delete()
+        except (discord.Forbidden, discord.HTTPException):
+            pass
         await message.channel.send(
             f"{message.author.mention}, следи за речью.", delete_after=5)
         return
-
-    # ЛОГ 1: кто, где и в какой группе пишет
-    if message.guild is not None:
-        text = message.content or "(без текста)"
-        if len(text) > 500:
-            text = text[:500] + "…"
-        emb = discord.Embed(
-            title="💬 Сообщение",
-            description=(
-                f"**Автор:** {message.author.mention} (`{message.author}`)\n"
-                f"**Канал:** {message.channel.mention} (`#{message.channel.name}`)\n"
-                f"**Группа:** {message.channel.category.name if message.channel.category else '—'}"),
-            color=ACCENT,
-            timestamp=message.created_at)
-        emb.add_field(name="Текст", value=text[:1024], inline=False)
-        if message.attachments:
-            emb.add_field(name="Вложения", value=str(len(message.attachments)), inline=True)
-        emb.set_footer(text=f"ID автора: {message.author.id}")
-        await send_log(LOG_MSG_CHANNEL_ID, emb)
-
     await bot.process_commands(message)
+
+
+# ═══════════════ ЛОГ ДЕЙСТВИЙ + ПРИВЕТСТВИЕ ═══════════════
+@bot.listen()
+async def on_member_join(member):
+    emb = discord.Embed(
+        title="📥 Вход в сообщество",
+        description=f"{member.mention} (`{member}`)\n"
+                    f"Аккаунт создан: <t:{int(member.created_at.timestamp())}:R>",
+        color=0x2ECC71,
+        timestamp=discord.utils.utcnow())
+    emb.set_footer(text=f"ID: {member.id}")
+    await send_log(LOG_ACT_CHANNEL_ID, emb)
+
+    ch = bot.get_channel(WELCOME_CHANNEL_ID)
+    if ch:
+        created = member.created_at.strftime("%d.%m.%Y %H:%M")
+        now = discord.utils.utcnow().strftime("%d/%m/%Y %H:%M")
+        w = discord.Embed(
+            title="🎉 Добро пожаловать на сервер!",
+            description=(
+                f"Добро пожаловать {member.mention} на сервер! "
+                f"Мы теперь **{member.guild.member_count}** участников."),
+            color=0x5865F2)
+        w.add_field(name="👤 Новый участник", value=member.mention, inline=False)
+        w.add_field(name="📊 Всего участников",
+                    value=f"{member.guild.member_count} members", inline=False)
+        w.add_field(name="📅 Аккаунт создан", value=created, inline=False)
+        w.set_thumbnail(url=member.display_avatar.url)
+        w.set_footer(text=f"ID: {member.id} · {now}")
+        try:
+            await ch.send(embed=w)
+        except (discord.Forbidden, discord.HTTPException):
+            pass
+
+
+@bot.listen()
+async def on_member_remove(member):
+    emb = discord.Embed(
+        title="📤 Выход из сообщества",
+        description=f"{member.mention} (`{member}`)",
+        color=RED,
+        timestamp=discord.utils.utcnow())
+    emb.set_footer(text=f"ID: {member.id}")
+    await send_log(LOG_ACT_CHANNEL_ID, emb)
+
+
+@bot.listen()
+async def on_message_delete(message):
+    if message.author.bot:
+        return
+    emb = discord.Embed(
+        title="🗑️ Сообщение удалено",
+        color=RED,
+        timestamp=discord.utils.utcnow())
+    emb.add_field(name="Автор", value=f"{message.author.mention} (`{message.author}`)", inline=True)
+    emb.add_field(name="Канал", value=message.channel.mention, inline=True)
+    emb.add_field(name="Текст", value=_cut(message.content), inline=False)
+    emb.set_footer(text=f"ID: {message.author.id}")
+    await send_log(LOG_ACT_CHANNEL_ID, emb)
+
+
+@bot.listen()
+async def on_message_edit(before, after):
+    if before.author.bot or before.content == after.content:
+        return
+    emb = discord.Embed(
+        title="✏️ Сообщение отредактировано",
+        color=GOLD,
+        timestamp=discord.utils.utcnow())
+    emb.add_field(name="Автор", value=f"{before.author.mention} (`{before.author}`)", inline=True)
+    emb.add_field(name="Канал", value=before.channel.mention, inline=True)
+    emb.add_field(name="Было", value=_cut(before.content), inline=False)
+    emb.add_field(name="Стало", value=_cut(after.content), inline=False)
+    if after.jump_url:
+        emb.add_field(name="Ссылка", value=f"[перейти]({after.jump_url})", inline=False)
+    emb.set_footer(text=f"ID: {before.author.id}")
+    await send_log(LOG_ACT_CHANNEL_ID, emb)
+
+
+@bot.listen()
+async def on_member_update(before, after):
+    added = [r for r in after.roles if r not in before.roles]
+    removed = [r for r in before.roles if r not in after.roles]
+    if not added and not removed:
+        return
+    parts = []
+    if added:
+        parts.append("Выданы: " + ", ".join(r.mention for r in added))
+    if removed:
+        parts.append("Сняты: " + ", ".join(r.mention for r in removed))
+    emb = discord.Embed(
+        title="🎭 Изменение ролей",
+        description=f"{after.mention} (`{after}`)\n" + "\n".join(parts),
+        color=GOLD,
+        timestamp=discord.utils.utcnow())
+    emb.set_footer(text=f"ID: {after.id}")
+    await send_log(LOG_ACT_CHANNEL_ID, emb)
 
 
 # ═══════════════ ЗАЯВКИ НА ВСТУПЛЕНИЕ ═══════════════
@@ -272,8 +396,8 @@ class ApplicationView(discord.ui.View):
                         title="✅ ЗАЯВКА ПРИНЯТА",
                         description="Твоя заявка в УФСБ **принята**! Добро пожаловать на службу.",
                         color=0x2e7d32)
-                    .set_footer(text="УФСБ Sandow Russia"))
-            except discord.Forbidden:
+                    .set_footer(text=FOOTER))
+            except (discord.Forbidden, discord.HTTPException):
                 pass
         await interaction.response.edit_message(
             content=f"Заявка от <@{self.applicant_id}> — **принята** {interaction.user.mention}",
@@ -290,8 +414,8 @@ class ApplicationView(discord.ui.View):
                         description="К сожалению, твоя заявка в УФСБ **отклонена**. "
                                     "Ты можешь подать её повторно позже.",
                         color=RED)
-                    .set_footer(text="УФСБ Sandow Russia"))
-            except discord.Forbidden:
+                    .set_footer(text=FOOTER))
+            except (discord.Forbidden, discord.HTTPException):
                 pass
         await interaction.response.edit_message(
             content=f"Заявка от <@{self.applicant_id}> — **отклонена** {interaction.user.mention}",
@@ -306,7 +430,7 @@ async def apply(ctx):
                 title="⛔ ДОСТУП ОГРАНИЧЕН",
                 description="Вы заблокированы руководством. Подача заявок недоступна.",
                 color=RED)
-            .set_footer(text="УФСБ Sandow Russia"))
+            .set_footer(text=FOOTER))
 
     try:
         await ctx.author.send(
@@ -334,8 +458,8 @@ async def apply(ctx):
     embed = discord.Embed(title="📄 Новая заявка на вступление", color=ACCENT)
     embed.add_field(name="Участник", value=f"{ctx.author.mention} (`{ctx.author}`)", inline=False)
     for question, answer in zip(QUESTIONS, answers):
-        embed.add_field(name=question.split(" ", 1)[1], value=answer[:1024] or "—", inline=False)
-    embed.set_footer(text="УФСБ Sandow Russia · Заявка принята в обработку")
+        embed.add_field(name=question.split(" ", 1)[1], value=_cut(answer, 1024), inline=False)
+    embed.set_footer(text=f"{FOOTER} · Заявка принята в обработку")
 
     channel = bot.get_channel(APPLICATIONS_CHANNEL_ID)
     if channel:
@@ -346,128 +470,6 @@ async def apply(ctx):
                 color=ACCENT))
     else:
         await ctx.author.send("Канал заявок не найден — сообщите администрации.")
-
-
-# ═══════════════ ЛОГИ СООБЩЕСТВА ═══════════════
-
-async def send_log(channel_id, embed):
-    ch = bot.get_channel(channel_id)
-    if not ch:
-        return
-    try:
-        await ch.send(embed=embed)
-    except (discord.Forbidden, discord.HTTPException):
-        pass
-
-
-# ЛОГ 2: вход в сообщество
-@bot.listen()
-async def on_member_join(member):
-    emb = discord.Embed(
-        title="📥 Вход в сообщество",
-        description=(f"{member.mention} (`{member}`)\n"
-                     f"Аккаунт создан: <t:{int(member.created_at.timestamp())}:R>"),
-        color=0x2ECC71,
-        timestamp=discord.utils.utcnow())
-    emb.set_footer(text=f"ID: {member.id}")
-    await send_log(LOG_ACT_CHANNEL_ID, emb)
-
-
-# ЛОГ 2: выход из сообщества
-@bot.listen()
-async def on_member_join(member):
-    # 1. Запись в лог действий (как раньше)
-    emb = discord.Embed(
-        title="📥 Вход в сообщество",
-        description=f"{member.mention} (`{member}`)\n"
-                    f"Аккаунт создан: <t:{int(member.created_at.timestamp())}:R>",
-        color=0x2ECC71,
-        timestamp=discord.utils.utcnow())
-    emb.set_footer(text=f"ID: {member.id}")
-    await send_log(LOG_ACT_CHANNEL_ID, emb)
-
-    # 2. Красивое приветствие в канал welcome
-    ch = bot.get_channel(WELCOME_CHANNEL_ID)
-    if ch:
-        created = member.created_at.strftime("%d.%m.%Y %H:%M")
-        now = discord.utils.utcnow().strftime("%d/%m/%Y %H:%M")
-        w = discord.Embed(
-            title="🎉 Добро пожаловать на сервер!",
-            description=(
-                f"Добро пожаловать {member.mention} на сервер! "
-                f"Мы теперь **{member.guild.member_count}** участников."),
-            color=0x5865F2)
-        w.add_field(name="👤 Новый участник", value=member.mention, inline=False)
-        w.add_field(name="📊 Всего участников",
-                    value=f"{member.guild.member_count} members", inline=False)
-        w.add_field(name="📅 Аккаунт создан",
-                    value=created, inline=False)
-        w.set_thumbnail(url=member.display_avatar.url)
-        w.set_footer(text=f"ID: {member.id} · {now}")
-        try:
-            await ch.send(embed=w)
-        except (discord.Forbidden, discord.HTTPException):
-            pass
-
-
-# ЛОГ 2: удалённое сообщение
-@bot.listen()
-async def on_message_delete(message):
-    if message.author is None or message.author.bot:
-        return
-    text = message.content or "(текст недоступен)"
-    if len(text) > 500:
-        text = text[:500] + "…"
-    emb = discord.Embed(
-        title="🗑 Сообщение удалено",
-        description=(f"**Автор:** {message.author.mention} (`{message.author}`)\n"
-                     f"**Канал:** {message.channel.mention}"),
-        color=0x95A5A6,
-        timestamp=discord.utils.utcnow())
-    emb.add_field(name="Текст", value=text, inline=False)
-    await send_log(LOG_ACT_CHANNEL_ID, emb)
-
-
-# ЛОГ 2: отредактированное сообщение
-@bot.listen()
-async def on_message_edit(before, after):
-    if before.author.bot or before.guild is None:
-        return
-    old = (before.content or "(пусто)")[:500]
-    new = (after.content or "(пусто)")[:500]
-    if old == new:
-        return
-    emb = discord.Embed(
-        title="✏️ Сообщение отредактировано",
-        description=(f"**Автор:** {after.author.mention}\n"
-                     f"**Канал:** {after.channel.mention}"),
-        color=0xF1C40F,
-        timestamp=discord.utils.utcnow())
-    emb.add_field(name="Было", value=old, inline=False)
-    emb.add_field(name="Стало", value=new, inline=False)
-    emb.add_field(name="Ссылка", value=after.jump_url, inline=False)
-    await send_log(LOG_ACT_CHANNEL_ID, emb)
-
-
-# ЛОГ 2: выдача и снятие ролей
-@bot.listen()
-async def on_member_update(before, after):
-    added = [r for r in after.roles if r not in before.roles and not r.is_default()]
-    removed = [r for r in before.roles if r not in after.roles and not r.is_default()]
-    if not added and not removed:
-        return
-    parts = []
-    if added:
-        parts.append("**➕ Получил:** " + ", ".join(r.mention for r in added))
-    if removed:
-        parts.append("**➖ Снято:** " + ", ".join(r.mention for r in removed))
-    emb = discord.Embed(
-        title="🎭 Действия с ролями",
-        description=(f"**Участник:** {after.mention} (`{after}`)\n" + "\n".join(parts)),
-        color=0x9B59B6,
-        timestamp=discord.utils.utcnow())
-    emb.set_footer(text=f"ID: {after.id}")
-    await send_log(LOG_ACT_CHANNEL_ID, emb)
 
 
 # ═══════════════════════════════════════════════════════
@@ -490,18 +492,17 @@ def panel_embed():
         title="🎖️ ПАНЕЛЬ ЛИДЕРА",
         description=(
             "**УФСБ Sandow Russia** · командный терминал руководства\n"
-            "Выберите раздел в меню ниже — действия выполняются мгновенно."
-        ),
+            "Выберите раздел в меню ниже — действия выполняются мгновенно.\n"
+            "Совет: для полных списков открывайте панель через /lmenu на сервере."),
         color=ACCENT)
     e.add_field(name="📋 Состав", value="Выговоры · блокировки · удаление из состава", inline=False)
-    e.add_field(name="📢 События", value="Публикация мероприятий в Сообщество", inline=True)
-    e.add_field(name="🚨 Вызов", value="Вызов руководства: ЛС + канал", inline=True)
+    e.add_field(name="📢 События", value="Публикация мероприятий и архив", inline=True)
     e.add_field(name="🎭 Роли", value="Выдача и снятие любых ролей", inline=True)
     e.add_field(
         name="📊 Статистика",
         value=f"Выговоров: **{vyp}** · Заблокировано: **{blocked}**",
         inline=False)
-    e.set_footer(text="УФСБ Sandow Russia · Доступ: руководство")
+    e.set_footer(text=f"{FOOTER} · Доступ: руководство")
     return e
 
 
@@ -531,8 +532,8 @@ class ReasonModal(discord.ui.Modal):
                         title="⚠️ ВЫГОВОР",
                         description=f"Вам выдан выговор **№{n}**.\nПричина: {self.reason}",
                         color=GOLD)
-                    .set_footer(text="УФСБ Sandow Russia"))
-            except discord.Forbidden:
+                    .set_footer(text=FOOTER))
+            except (discord.Forbidden, discord.HTTPException):
                 pass
             msg = f"✅ Выговор №{n} выдан **{self.target.display_name}**"
         elif self.action == "unvyg":
@@ -549,8 +550,8 @@ class ReasonModal(discord.ui.Modal):
                         title="⛔ БЛОКИРОВКА",
                         description=f"Вы заблокированы руководством.\nПричина: {self.reason}",
                         color=RED)
-                    .set_footer(text="УФСБ Sandow Russia"))
-            except discord.Forbidden:
+                    .set_footer(text=FOOTER))
+            except (discord.Forbidden, discord.HTTPException):
                 pass
             msg = f"🔒 **{self.target.display_name}** заблокирован"
         else:
@@ -564,11 +565,11 @@ class ReasonModal(discord.ui.Modal):
 
 # ---------- Выбор участника ----------
 class TargetSelectView(discord.ui.View):
-    def __init__(self, action, guild=None):
+    def __init__(self, action):
         super().__init__(timeout=180)
         self.action = action
-        select = discord.ui.UserSelect(placeholder="Выберите участника", guild=guild)
-        
+        select = discord.ui.UserSelect(placeholder="Выберите участника")
+
         async def pick(interaction):
             await interaction.response.send_modal(
                 ReasonModal(self.action, select.values[0]))
@@ -587,63 +588,49 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                                 max_length=800, required=False)
 
     async def on_submit(self, interaction):
-        try:
-            await self._process(interaction)
-        except Exception as err:
-            import traceback
-            traceback.print_exc()
-            msg = f"❌ Ошибка: `{type(err).__name__}: {err}`"
-            try:
-                await interaction.response.send_message(msg, ephemeral=True)
-            except discord.InteractionResponded:
-                await interaction.followup.send(msg, ephemeral=True)
-
-    async def _process(self, interaction):
         guild = interaction.guild or bot.get_guild(GUILD_ID)
         if not guild:
-            await interaction.response.send_message(
-                "❌ Бот не видит сервер — проверьте GUILD_ID",
-                ephemeral=True)
-            return
+            return await interaction.response.send_message(
+                "❌ Бот не видит сервер — проверьте GUILD_ID", ephemeral=True)
         emb = discord.Embed(
             title=f"📢 {self.name}",
-            description=str(self.desc).strip() or "Подробности уточняются",
+            description=_cut(self.desc, 800) if str(self.desc).strip() else "Подробности уточняются",
             color=ACCENT)
         emb.add_field(name="🗓 Дата и время", value=f"```{self.date}```")
-        emb.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
+        emb.set_footer(text=f"{FOOTER} · Событие ведомства")
+
         note = "✅ Анонс опубликован"
-        archive_event(self.name, self.desc, self.date, interaction.user)
+        raw = str(self.date).strip().replace("\u00a0", " ").replace("\u202f", " ")
         try:
-            raw = str(self.date).strip().replace("\u00a0", " ").replace("\u202f", " ")
             start = datetime.strptime(raw, "%d.%m.%Y %H:%M").astimezone()
             end = start + timedelta(hours=2)
-            import inspect
-            params = inspect.signature(guild.create_scheduled_event).parameters
-            desc_txt = (str(self.desc).strip() or str(self.date))[:1000]
-            if "scheduled_start_time" in params:
+            try:
                 await guild.create_scheduled_event(
                     name=str(self.name),
-                    description=desc_txt,
+                    description=_cut(self.desc, 1000),
                     scheduled_start_time=start,
                     scheduled_end_time=end,
                     entity_type=discord.EntityType.external,
                     location=str(EVENTS_CHANNEL_ID))
-            else:
-                await guild.create_scheduled_event(
-                    privacy_level=discord.PrivacyLevel.guild_only,
-                    name=str(self.name),
-                    description=desc_txt,
-                    start_time=start,
-                    end_time=end,
-                    entity_type=discord.EntityType.external,
-                    location=str(EVENTS_CHANNEL_ID))
-            note += " + создано событие сервера"
-        except ValueError as err:
-            note = f"⚠️ Событие не создано: {err} (проверьте формат ДД.ММ.ГГГГ ЧЧ:ММ)"
-        except discord.Forbidden:
-            note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
-        except discord.HTTPException as err:
-            note = f"⚠️ Анонс опубликован, событие не создано ({err})"
+                note += " + создано событие сервера"
+            except discord.Forbidden:
+                note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
+            except discord.HTTPException as err:
+                note = f"⚠️ Анонс опубликован, событие не создано ({err})"
+        except ValueError:
+            note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
+
+        # Архив событий
+        events = _arc_load()
+        events.append({
+            "name": str(self.name),
+            "date": raw,
+            "desc": str(self.desc).strip(),
+            "author": str(interaction.user),
+            "created": datetime.now().strftime("%d.%m.%Y %H:%M"),
+        })
+        _arc_save(events)
+
         ch = bot.get_channel(EVENTS_CHANNEL_ID)
         if ch:
             try:
@@ -651,10 +638,11 @@ class EventModal(discord.ui.Modal, title="Создание события"):
             except discord.Forbidden:
                 emb2 = discord.Embed(
                     title=f"📢 {self.name}",
-                    description=(str(self.desc).strip() or "Подробности уточняются")
-                                + "\n\n**🗓 Дата:** " + str(self.date),
+                    description=(_cut(self.desc, 800) if str(self.desc).strip()
+                                 else "Подробности уточняются")
+                                + "\n\n**🗓 Дата:** " + raw,
                     color=ACCENT)
-                emb2.set_footer(text="УФСБ Sandow Russia · Событие ведомства")
+                emb2.set_footer(text=f"{FOOTER} · Событие ведомства")
                 await ch.send(embed=emb2)
             await interaction.response.send_message(
                 embed=discord.Embed(description=note, color=ACCENT), ephemeral=True)
@@ -664,16 +652,16 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                 ephemeral=True)
 
 
+# ---------- Выдача и снятие ролей ----------
 class RoleManageView(discord.ui.View):
-    def __init__(self, mode, guild=None):
+    def __init__(self, mode):
         super().__init__(timeout=180)
         self.mode = mode
         self.member = None
         self.role = None
-        self.guild = guild
 
-        user_sel = discord.ui.UserSelect(placeholder="1. Выберите сотрудника", guild=guild)
-        role_sel = discord.ui.RoleSelect(placeholder="2. Выберите роль", guild=guild)
+        user_sel = discord.ui.UserSelect(placeholder="1. Выберите сотрудника")
+        role_sel = discord.ui.RoleSelect(placeholder="2. Выберите роль")
 
         async def pick_user(interaction):
             self.member = user_sel.values[0]
@@ -691,7 +679,7 @@ class RoleManageView(discord.ui.View):
     async def _apply(self, interaction):
         if not self.member or not self.role:
             return await interaction.response.defer()
-        me = self.guild.me
+        me = interaction.guild.me
         if me.top_role <= self.role:
             return await interaction.response.send_message(
                 "❌ Роль выше роли бота — поднимите её в иерархии", ephemeral=True)
@@ -711,9 +699,10 @@ class RoleManageView(discord.ui.View):
 
 # ---------- Удаление из состава ----------
 class RemoveView(discord.ui.View):
-    def __init__(self, guild=None):
+    def __init__(self):
         super().__init__(timeout=180)
-        select = discord.ui.UserSelect(placeholder="Выберите сотрудника", guild=guild)
+        select = discord.ui.UserSelect(placeholder="Выберите сотрудника")
+
         async def pick(interaction):
             member = select.values[0]
             roles = [r for r in member.roles if r.id in ROSTER_ROLE_IDS]
@@ -740,69 +729,17 @@ class CallModal(discord.ui.Modal, title="🚨 Срочный вызов"):
         required=True)
 
     async def on_submit(self, interaction):
-        now = time.time()
-        last = _last_call.get(interaction.user.id, 0)
+        now = datetime.now().timestamp()
+        last = _call_cooldowns.get(interaction.user.id, 0)
         if now - last < 300:
             return await interaction.response.send_message(
-                f"⏰ Повторный вызов доступен через {int(300 - (now - last))} сек.",
+                f"⏳ Вызов будет доступен через {int(300 - (now - last))} с.",
                 ephemeral=True)
-        _last_call[interaction.user.id] = now
-        try:
-            await self._process(interaction)
-        except Exception as err:
-            import traceback
-            traceback.print_exc()
-            msg = f"❌ Ошибка: `{type(err).__name__}: {err}`"
-            try:
-                await interaction.response.send_message(msg, ephemeral=True)
-            except discord.InteractionResponded:
-                await interaction.followup.send(msg, ephemeral=True)
-
-    async def _process(self, interaction):
-        guild = interaction.guild or bot.get_guild(GUILD_ID)
-        staff = []
-        if guild:
-            for rid in STAFF_ROLE_IDS:
-                role = guild.get_role(rid)
-                if role:
-                    staff.extend(m for m in role.members if m not in staff)
-        online = [m for m in staff if m.status != discord.Status.offline]
-        targets = online or staff
-
-        emb = discord.Embed(
-            title="🚨 Срочный вызов",
-            description=(
-                f"**От:** {interaction.user.mention} (`{interaction.user}`)\n"
-                f"**Где:** {interaction.channel.mention if interaction.guild else 'Личные сообщения'}\n"
-                f"**Причина:** {str(self.reason).strip() or 'причина не указана'}"),
-            color=RED)
-        emb.set_footer(text=f"ID: {interaction.user.id} · УФСБ Sandow Russia")
-
-        sent = 0
-        for m in targets:
-            try:
-                await m.send(embed=emb)
-                sent += 1
-            except (discord.Forbidden, discord.HTTPException):
-                pass
-
-        status = []
-        ch = bot.get_channel(CALL_CHANNEL_ID)
-        if ch:
-            try:
-                await ch.send(embed=emb)
-                status.append("канал ✅")
-            except (discord.Forbidden, discord.HTTPException):
-                status.append("канал ❌ (нет права писать)")
-        else:
-            status.append("канал ❌ (ID не настроен)")
-
-        if not targets:
-            note = "⚠️ Сотрудники не найдены — проверьте STAFF_ROLE_IDS · " + " · ".join(status)
-        else:
-            note = f"🚨 Вызов отправлен в ЛС: {len(targets)} сотрудникам ({sent} доставлено) · " + " · ".join(status)
+        _call_cooldowns[interaction.user.id] = now
+        source = interaction.channel if interaction.guild else None
+        msg = await _do_call(interaction.user, str(self.reason), source)
         await interaction.response.send_message(
-            embed=discord.Embed(description=note, color=ACCENT), ephemeral=True)
+            embed=discord.Embed(description=msg, color=ACCENT), ephemeral=True)
 
 
 # ---------- Главная панель ----------
@@ -825,12 +762,12 @@ class LeaderPanel(discord.ui.View):
                 "⛔ Доступ только для руководства", ephemeral=True)
         v = select.values[0]
         if v in ("vypovor", "unvyg", "block", "unblock"):
-            await interaction.response.send_message(
-                view=TargetSelectView(v, bot.get_guild(GUILD_ID)), ephemeral=True)
+            await interaction.response.send_message(view=TargetSelectView(v), ephemeral=True)
         elif v == "remove":
-            await interaction.response.send_message(
-                view=RemoveView(bot.get_guild(GUILD_ID)), ephemeral=True)
-            
+            await interaction.response.send_message(view=RemoveView(), ephemeral=True)
+        elif v == "roster":
+            await self._show_roster(interaction)
+
     async def _show_roster(self, interaction):
         guild = bot.get_guild(GUILD_ID)
         members = [m for m in guild.members
@@ -856,23 +793,42 @@ class LeaderPanel(discord.ui.View):
                 "⛔ Доступ только для руководства", ephemeral=True)
         await interaction.response.send_modal(EventModal())
 
+    @discord.ui.button(label="Архив событий", emoji="📚",
+                       style=discord.ButtonStyle.secondary, row=1)
+    async def archive_btn(self, interaction, button):
+        if not is_leader_user(interaction.user.id):
+            return await interaction.response.send_message(
+                "⛔ Доступ только для руководства", ephemeral=True)
+        events = _arc_load()
+        if not events:
+            return await interaction.response.send_message(
+                "Архив пуст — события ещё не создавались", ephemeral=True)
+        lines = []
+        for ev in list(reversed(events))[:10]:
+            lines.append(
+                f"• **{ev.get('name', '—')}** — {ev.get('date', '—')}\n"
+                f"  создал: {ev.get('author', '—')} · {ev.get('created', '—')}")
+        await interaction.response.send_message(
+            embed=discord.Embed(
+                title="📚 Архив событий (последние 10)",
+                description="\n".join(lines)[:1990], color=ACCENT),
+            ephemeral=True)
+
     @discord.ui.button(label="Выдать роль", emoji="➕",
-                       style=discord.ButtonStyle.success, row=1)
+                       style=discord.ButtonStyle.success, row=2)
     async def give_btn(self, interaction, button):
         if not is_leader_user(interaction.user.id):
             return await interaction.response.send_message(
                 "⛔ Доступ только для руководства", ephemeral=True)
-                await interaction.response.send_message(
-            view=RoleManageView("give", bot.get_guild(GUILD_ID)), ephemeral=True)
+        await interaction.response.send_message(view=RoleManageView("give"), ephemeral=True)
 
     @discord.ui.button(label="Снять роль", emoji="➖",
-                       style=discord.ButtonStyle.danger, row=1)
+                       style=discord.ButtonStyle.danger, row=2)
     async def take_btn(self, interaction, button):
         if not is_leader_user(interaction.user.id):
             return await interaction.response.send_message(
                 "⛔ Доступ только для руководства", ephemeral=True)
-                await interaction.response.send_message(
-            view=RoleManageView("take", bot.get_guild(GUILD_ID)), ephemeral=True)
+        await interaction.response.send_message(view=RoleManageView("take"), ephemeral=True)
 
     @discord.ui.button(label="Вызов", emoji="🚨",
                        style=discord.ButtonStyle.danger, row=2)
@@ -881,25 +837,6 @@ class LeaderPanel(discord.ui.View):
             return await interaction.response.send_message(
                 "⛔ Доступ только для руководства", ephemeral=True)
         await interaction.response.send_modal(CallModal())
-
-    @discord.ui.button(label="Архив событий", emoji="📚",
-                       style=discord.ButtonStyle.secondary, row=2)
-    async def archive_btn(self, interaction, button):
-        if not is_leader_user(interaction.user.id):
-            return await interaction.response.send_message(
-                "⛔ Доступ только для руководства", ephemeral=True)
-        rows = load_archive()
-        if not rows:
-            return await interaction.response.send_message(
-                "📚 Архив пуст — события ещё не создавались", ephemeral=True)
-        lines = []
-        for ev in reversed(rows[-10:]):
-            lines.append(f"📌 **{ev.get('name', '—')}** — {ev.get('date', '—')}\n"
-                         f"Автор: {ev.get('author', '—')} · Создано: {ev.get('created', '—')}")
-        emb = discord.Embed(title="📚 Архив событий (последние 10)",
-                            description="\n\n".join(lines)[:1990], color=ACCENT)
-        emb.set_footer(text=f"Всего в архиве: {len(rows)} · УФСБ Sandow Russia")
-        await interaction.response.send_message(embed=emb, ephemeral=True)
 
 
 # ---------- Открытие панели: /lmenu и !меню ----------
