@@ -31,6 +31,7 @@ EVENTS_CHANNEL_ID = 1585748783268888717  # ← канал событий в «С
 CALL_CHANNEL_ID = 1585750128768196650       # ← канал для постов о вызовах (например #🚨-вызовы)
 LOG_MSG_CHANNEL_ID = 1586179754187427890     # ← ЛОГ 1: кто, где и в какой группе пишет
 LOG_ACT_CHANNEL_ID = 1586179822437015562     # ← ЛОГ 2: вход/выход, удаления, правки, роли
+WELCOME_CHANNEL_ID = 1586187921629646971   # ← канал приветствия (например, #welcome)
 
 # Служебные роли состава (Курсант, Стажёры и вся линейка)
 ROSTER_ROLE_IDS = [
@@ -374,14 +375,39 @@ async def on_member_join(member):
 
 # ЛОГ 2: выход из сообщества
 @bot.listen()
-async def on_member_remove(member):
+async def on_member_join(member):
+    # 1. Запись в лог действий (как раньше)
     emb = discord.Embed(
-        title="📤 Выход из сообщества",
-        description=f"{member.mention} (`{member}`)",
-        color=0xE67E22,
+        title="📥 Вход в сообщество",
+        description=f"{member.mention} (`{member}`)\n"
+                    f"Аккаунт создан: <t:{int(member.created_at.timestamp())}:R>",
+        color=0x2ECC71,
         timestamp=discord.utils.utcnow())
     emb.set_footer(text=f"ID: {member.id}")
     await send_log(LOG_ACT_CHANNEL_ID, emb)
+
+    # 2. Красивое приветствие в канал welcome
+    ch = bot.get_channel(WELCOME_CHANNEL_ID)
+    if ch:
+        created = member.created_at.strftime("%d.%m.%Y %H:%M")
+        now = discord.utils.utcnow().strftime("%d/%m/%Y %H:%M")
+        w = discord.Embed(
+            title="🎉 Добро пожаловать на сервер!",
+            description=(
+                f"Добро пожаловать {member.mention} на сервер! "
+                f"Мы теперь **{member.guild.member_count}** участников."),
+            color=0x5865F2)
+        w.add_field(name="👤 Новый участник", value=member.mention, inline=False)
+        w.add_field(name="📊 Всего участников",
+                    value=f"{member.guild.member_count} members", inline=False)
+        w.add_field(name="📅 Аккаунт создан",
+                    value=created, inline=False)
+        w.set_thumbnail(url=member.display_avatar.url)
+        w.set_footer(text=f"ID: {member.id} · {now}")
+        try:
+            await ch.send(embed=w)
+        except (discord.Forbidden, discord.HTTPException):
+            pass
 
 
 # ЛОГ 2: удалённое сообщение
