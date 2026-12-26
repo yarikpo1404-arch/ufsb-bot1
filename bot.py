@@ -444,6 +444,7 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                     location=str(EVENTS_CHANNEL_ID))
             else:
                 await guild.create_scheduled_event(
+                    privacy_level=2,
                     name=str(self.name),
                     description=desc_txt,
                     start_time=start,
