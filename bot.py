@@ -452,8 +452,8 @@ class EventModal(discord.ui.Modal, title="Создание события"):
                     entity_type=discord.EntityType.external,
                     location=str(EVENTS_CHANNEL_ID))
             note += " + создано событие сервера"
-        except ValueError:
-            note = "⚠️ Дата не распознана (нужен формат ДД.ММ.ГГГГ ЧЧ:ММ)"
+        except ValueError as err:
+            note = f"⚠️ Событие не создано: {err} (проверьте формат ДД.ММ.ГГГГ ЧЧ:ММ)"
         except discord.Forbidden:
             note = "⚠️ Анонс опубликован, но событие не создано: нет права «Управлять событиями»"
         except discord.HTTPException as err:
