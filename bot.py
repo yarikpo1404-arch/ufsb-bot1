@@ -429,7 +429,7 @@ class EventModal(discord.ui.Modal, title="Создание события"):
         note = "✅ Анонс опубликован"
         try:
             raw = str(self.date).strip().replace("\u00a0", " ").replace("\u202f", " ")
-            start = datetime.strptime(raw, "%d.%m.%Y %H:%M")
+            start = datetime.strptime(raw, "%d.%m.%Y %H:%M").astimezone()
             end = start + timedelta(hours=2)
             import inspect
             params = inspect.signature(guild.create_scheduled_event).parameters
