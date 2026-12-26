@@ -373,7 +373,7 @@ async def on_member_join(member):
 
 
 # ЛОГ 2: выход из сообщества
-@bot.listener()
+@bot.listen()
 async def on_member_remove(member):
     emb = discord.Embed(
         title="📤 Выход из сообщества",
@@ -385,7 +385,7 @@ async def on_member_remove(member):
 
 
 # ЛОГ 2: удалённое сообщение
-@bot.listener()
+@bot.listen()
 async def on_message_delete(message):
     if message.author is None or message.author.bot:
         return
@@ -403,7 +403,7 @@ async def on_message_delete(message):
 
 
 # ЛОГ 2: отредактированное сообщение
-@bot.listener()
+@bot.listen()
 async def on_message_edit(before, after):
     if before.author.bot or before.guild is None:
         return
@@ -424,7 +424,7 @@ async def on_message_edit(before, after):
 
 
 # ЛОГ 2: выдача и снятие ролей
-@bot.listener()
+@bot.listen()
 async def on_member_update(before, after):
     added = [r for r in after.roles if r not in before.roles and not r.is_default()]
     removed = [r for r in before.roles if r not in after.roles and not r.is_default()]
