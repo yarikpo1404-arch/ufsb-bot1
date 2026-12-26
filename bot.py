@@ -1,4 +1,4 @@
-VERSION = "3.1"
+VERSION = "3.2"
 import os
 import json
 import time
@@ -564,11 +564,11 @@ class ReasonModal(discord.ui.Modal):
 
 # ---------- Выбор участника ----------
 class TargetSelectView(discord.ui.View):
-    def __init__(self, action):
+    def __init__(self, action, guild=None):
         super().__init__(timeout=180)
         self.action = action
-        select = discord.ui.UserSelect(placeholder="Выберите участника")
-
+        select = discord.ui.UserSelect(placeholder="Выберите участника", guild=guild)
+        
         async def pick(interaction):
             await interaction.response.send_modal(
                 ReasonModal(self.action, select.values[0]))
@@ -665,12 +665,15 @@ class EventModal(discord.ui.Modal, title="Создание события"):
 
 
 class RoleManageView(discord.ui.View):
-    def __init__(self, mode):
+    def __init__(self, mode, guild=None):
         super().__init__(timeout=180)
-        self.mode, self.member, self.role = mode, None, None
+        self.mode = mode
+        self.member = None
+        self.role = None
+        self.guild = guild
 
-        user_sel = discord.ui.UserSelect(placeholder="1. Выберите сотрудника")
-        role_sel = discord.ui.RoleSelect(placeholder="2. Выберите роль")
+        user_sel = discord.ui.UserSelect(placeholder="1. Выберите сотрудника", guild=guild)
+        role_sel = discord.ui.RoleSelect(placeholder="2. Выберите роль", guild=guild)
 
         async def pick_user(interaction):
             self.member = user_sel.values[0]
@@ -688,7 +691,7 @@ class RoleManageView(discord.ui.View):
     async def _apply(self, interaction):
         if not self.member or not self.role:
             return await interaction.response.defer()
-        me = interaction.guild.me
+        me = self.guild.me
         if me.top_role <= self.role:
             return await interaction.response.send_message(
                 "❌ Роль выше роли бота — поднимите её в иерархии", ephemeral=True)
@@ -708,10 +711,9 @@ class RoleManageView(discord.ui.View):
 
 # ---------- Удаление из состава ----------
 class RemoveView(discord.ui.View):
-    def __init__(self):
+    def __init__(self, guild=None):
         super().__init__(timeout=180)
-        select = discord.ui.UserSelect(placeholder="Выберите сотрудника")
-
+        select = discord.ui.UserSelect(placeholder="Выберите сотрудника", guild=guild)
         async def pick(interaction):
             member = select.values[0]
             roles = [r for r in member.roles if r.id in ROSTER_ROLE_IDS]
@@ -823,12 +825,12 @@ class LeaderPanel(discord.ui.View):
                 "⛔ Доступ только для руководства", ephemeral=True)
         v = select.values[0]
         if v in ("vypovor", "unvyg", "block", "unblock"):
-            await interaction.response.send_message(view=TargetSelectView(v), ephemeral=True)
+            await interaction.response.send_message(
+                view=TargetSelectView(v, bot.get_guild(GUILD_ID)), ephemeral=True)
         elif v == "remove":
-            await interaction.response.send_message(view=RemoveView(), ephemeral=True)
-        elif v == "roster":
-            await self._show_roster(interaction)
-
+            await interaction.response.send_message(
+                view=RemoveView(bot.get_guild(GUILD_ID)), ephemeral=True)
+            
     async def _show_roster(self, interaction):
         guild = bot.get_guild(GUILD_ID)
         members = [m for m in guild.members
@@ -860,7 +862,8 @@ class LeaderPanel(discord.ui.View):
         if not is_leader_user(interaction.user.id):
             return await interaction.response.send_message(
                 "⛔ Доступ только для руководства", ephemeral=True)
-        await interaction.response.send_message(view=RoleManageView("give"), ephemeral=True)
+                await interaction.response.send_message(
+            view=RoleManageView("give", bot.get_guild(GUILD_ID)), ephemeral=True)
 
     @discord.ui.button(label="Снять роль", emoji="➖",
                        style=discord.ButtonStyle.danger, row=1)
@@ -868,7 +871,8 @@ class LeaderPanel(discord.ui.View):
         if not is_leader_user(interaction.user.id):
             return await interaction.response.send_message(
                 "⛔ Доступ только для руководства", ephemeral=True)
-        await interaction.response.send_message(view=RoleManageView("take"), ephemeral=True)
+                await interaction.response.send_message(
+            view=RoleManageView("take", bot.get_guild(GUILD_ID)), ephemeral=True)
 
     @discord.ui.button(label="Вызов", emoji="🚨",
                        style=discord.ButtonStyle.danger, row=2)
