@@ -360,7 +360,7 @@ async def send_log(channel_id, embed):
 
 
 # ЛОГ 2: вход в сообщество
-@bot.listener()
+@bot.listen()
 async def on_member_join(member):
     emb = discord.Embed(
         title="📥 Вход в сообщество",
