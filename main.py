@@ -21,7 +21,7 @@ START_TIME = datetime.datetime.now()
 
 # ---------------- КОНФИГ ----------------
 with open("config.json", encoding="utf-8") as f:
-    CONFIG = json.load(f)
+    CONFIG = txt.load(f)
 
 # ---------------- БАЗА ДАННЫХ ----------------
 db = sqlite3.connect("bot.db")
